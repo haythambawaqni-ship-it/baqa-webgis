@@ -86,6 +86,8 @@ header h2 {
         border: 1px solid black;
     }
 }
+
+:root{--green:#10563e;--ink:#173d35}*{box-sizing:border-box}body{background:#f5f3ed;color:var(--ink);padding:14px;font-family:Tahoma,Arial,sans-serif}header{background:var(--green);text-align:right;border-radius:18px 18px 0 0;padding:20px 22px}header h2{font-size:25px;margin:0 0 8px}header small{display:block;margin-top:8px;color:#d1e9dc}.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.toolbar button,.search-panel button{border:1px solid #ffffff55;border-radius:12px;padding:10px 15px;color:white;font:inherit;font-size:13px;font-weight:bold;cursor:pointer;background:#187b5c}.toolbar button:hover,.search-panel button:hover{filter:brightness(1.15)}.toolbar button:focus-visible{outline:3px solid #f6d76a}.toolbar .blue{background:#285cc9}.toolbar .gold{background:#a85b0b}.toolbar .dark{background:#123d31}.toolbar .purple{background:#7652a3}.notice{background:#fff9e6;padding:12px 18px;border:1px solid #e6dcb9;font-size:13px;line-height:1.7}.search-panel{background:white;border:1px solid #deded4;padding:14px 18px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}.search-panel input{width:150px;max-width:100%;padding:10px;border:1px solid #c9d5ce;border-radius:9px;direction:ltr}.search-panel b{font-size:14px}.map-shell{border:1px solid #d5ddd5;border-radius:0 0 16px 16px;overflow:hidden;background:white}#map{height:650px;height:clamp(440px,70vh,760px);width:100%;direction:ltr}.legend,.leaflet-control-layers{direction:rtl;border-radius:10px!important;font-family:Tahoma,Arial,sans-serif}.leaflet-popup-content{direction:rtl}.foot{padding:12px 16px;font-size:12px;color:#52685e;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.leaflet-control-layers{max-height:250px;overflow:auto}.map-shell:fullscreen #map{height:calc(100vh - 45px)}@media(max-width:600px){body{padding:5px}header{padding:14px}header h2{font-size:20px}.toolbar button{padding:9px;font-size:12px}.search-panel input{width:110px}.legend{font-size:10px;line-height:17px;padding:6px}.legend i{width:10px;height:10px}.leaflet-control-layers{max-width:145px;max-height:180px}#map{height:550px}}@media print{body{padding:0;background:white}.toolbar,.notice,.search-panel,.foot{display:none!important}header{padding:8px}header small{color:black}#map{height:155mm!important}.map-shell{border:0;overflow:visible}}
 </style>
 </head>
 
@@ -95,9 +97,14 @@ header h2 {
 <h2>المخطط الهيكلي لباقة الشرقية</h2>
 <div>Baqa Al-Sharqiya Web GIS</div>
 <small>هيثم بواقني - 12439422</small>
+<div class="toolbar">
+<button id="homeBtn">⌂ كامل المخطط</button><button id="baseBtn" class="dark">خريطة الشوارع / الصور الجوية</button><button id="layerBtn">الطبقات</button><button id="locBtn" class="blue">تحديد موقع بالنقر</button><button id="lineBtn" class="blue">قياس المسافة</button><button id="areaBtn" class="blue">قياس المساحة</button><button id="clearBtn" class="dark">مسح القياسات</button><button id="statsBtn" class="gold">إحصائيات الأراضي</button><button id="csvBtn">تصدير CSV</button><button onclick="window.print()" class="purple">طباعة الخريطة</button><button id="fullBtn" class="dark">ملء الشاشة</button>
+</div>
 </header>
 
-<div id="map"></div>
+<div class="notice" id="status" role="status">جاري تحميل طبقات المخطط الهيكلي…</div>
+<div class="search-panel"><b>البحث بالإحداثيات الفلسطينية</b><input id="searchX" type="number" step="any" placeholder="Easting (X)"><input id="searchY" type="number" step="any" placeholder="Northing (Y)"><button id="xySearchBtn">بحث عن النقطة</button></div>
+<div class="map-shell" id="mapShell"><div id="map"></div><div class="foot"><span>نظام المعلومات الجغرافي التفاعلي | باقة الشرقية</span><span>Palestine Grid · EPSG:28191</span></div></div>
 
 <script>
 
@@ -143,6 +150,7 @@ const definitions = [
 ];
 
 async function loadLayers() {
+ let loaded=0; const failed=[];
 
     for (const [file, name, color] of definitions) {
 
@@ -246,20 +254,21 @@ layer.bindPopup(popup);
                 }
             }).addTo(map);
 
-            layers.addOverlay(group, name);
+            layers.addOverlay(group, name); loaded++;
 
             if (group.getBounds().isValid()) {
                 bounds.extend(group.getBounds());
             }
 
         } catch(error) {
-            console.error('Failed to load:', file, error);
+            failed.push(name); console.error('Failed to load:', file, error);
         }
     }
 
     if (bounds.isValid()) {
-        map.fitBounds(bounds);
+        map.fitBounds(bounds, {padding:[30,30]});
     }
+    document.getElementById('status').textContent = 'تم تحميل '+loaded+' من '+definitions.length+' طبقات. '+(failed.length?'تعذر تحميل: '+failed.join('، '):'يمكنك اختيار الطبقات والبحث والقياس مباشرة على الخريطة.');
 }
 
 map.on('popupclose', function() {
@@ -291,30 +300,6 @@ L.control.scale({
     imperial: false,
     position: 'bottomleft'
 }).addTo(map);
-const home = L.control({position: 'topleft'});
-
-home.onAdd = function() {
-    const btn = L.DomUtil.create('button');
-
-    btn.innerHTML = '🏠 كامل المخطط';
-    btn.style.background = 'white';
-    btn.style.padding = '10px';
-    btn.style.border = '1px solid #aaa';
-    btn.style.borderRadius = '5px';
-    btn.style.cursor = 'pointer';
-
-    L.DomEvent.disableClickPropagation(btn);
-
-    btn.onclick = function() {
-        if (bounds.isValid()) {
-            map.fitBounds(bounds);
-        }
-    };
-
-    return btn;
-};
-
-home.addTo(map)
 const drawnItems = new L.FeatureGroup();
 map.addLayer(drawnItems);
 
@@ -408,53 +393,7 @@ map.on('mousemove', function(e) {
         'Longitude: ' + lng.toFixed(6);
 });
 
-const searchXY = L.control({
-    position: 'bottomleft'
-});let xyMarker;
-
-searchXY.onAdd = function() {
-    const div = L.DomUtil.create('div', 'legend');
-
-    div.innerHTML = `
-        <b>البحث بالإحداثيات الفلسطينية</b><br>
-        <input id="searchX" type="number"
-        placeholder="Easting (X)"
-        style="width:140px"><br>
-
-        <input id="searchY" type="number"
-        placeholder="Northing (Y)"
-        style="width:140px"><br>
-
-        <button id="xySearchBtn"
-        style="width:148px;margin-top:5px;
-        background:#173d35;color:white;
-        padding:5px;cursor:pointer">
-        بحث عن النقطة
-        </button>
-<br>
-<button onclick="window.print()"
-style="width:148px;margin-top:5px;
-background:#173d35;color:white;
-padding:5px;cursor:pointer">
-🖨️ طباعة الخريطة
-</button>
-    `;
-
-    L.DomEvent.disableClickPropagation(div);
-    L.DomEvent.disableScrollPropagation(div);
-
-    return div;
-};
-
-searchXY.addTo(map);
-const searchBox = searchXY.getContainer();
-
-searchBox.style.position = 'fixed';
-searchBox.style.bottom = '25px';
-searchBox.style.left = '50%';
-searchBox.style.transform = 'translateX(-50%)';
-searchBox.style.margin = '0';
-searchBox.style.zIndex = '1000';
+let xyMarker;
 document.getElementById('xySearchBtn').onclick =
 function() {
 
@@ -494,26 +433,6 @@ function() {
     map.setView(latlng, 18);
     xyMarker.openPopup();
 };
-const statsControl = L.control({
-    position: 'topleft'
-});
-
-statsControl.onAdd = function() {
-    const div = L.DomUtil.create('div', 'legend');
-
-    div.innerHTML = `
-        <button id="statsBtn"
-        style="padding:8px;cursor:pointer;">
-        📊 إحصائيات الأراضي
-        </button>
-    `;
-
-    L.DomEvent.disableClickPropagation(div);
-
-    return div;
-};
-
-statsControl.addTo(map);
 function downloadStats() {
     let csv = '\uFEFF';
     csv += 'التصنيف,المساحة بالمتر المربع,الدونم,النسبة\n';
@@ -555,7 +474,7 @@ document.getElementById('statsBtn').onclick = function() {
 
     let html = `
         <div dir="rtl">
-        <h3>إحصائيات استعمالات الأراضي</h3>
+        <h3>إحصائيات استعمالات الأراضي</h3><p>النسب من مجموع مساحات المضلعات المحملة، وقد تتداخل الطبقات.</p>
         <table border="1" cellpadding="6"
         style="border-collapse:collapse;text-align:center">
         <tr style="background:#173d35;color:white">
@@ -590,7 +509,7 @@ style="width:100%;margin-top:10px;
 background:#217346;color:white;
 padding:10px;border:none;
 border-radius:5px;cursor:pointer;">
-📥 تنزيل الإحصائيات Excel
+📥 تنزيل الإحصائيات CSV (Excel)
 </button>
         </div>
     `;
@@ -600,6 +519,22 @@ border-radius:5px;cursor:pointer;">
         .setContent(html)
         .openOn(map);
 };
+document.getElementById('homeBtn').onclick=()=>{if(bounds.isValid())map.fitBounds(bounds,{padding:[30,30]});};
+document.getElementById('baseBtn').onclick=()=>{if(map.hasLayer(osm)){map.removeLayer(osm);satellite.addTo(map);map.fire('baselayerchange',{layer:satellite,name:'صور الأقمار الصناعية'});}else{map.removeLayer(satellite);osm.addTo(map);map.fire('baselayerchange',{layer:osm,name:'الخريطة العادية'});}};
+document.getElementById('layerBtn').onclick=()=>{const el=layers.getContainer();el.hidden=!el.hidden;};
+let activeDraw=null, locating=false;
+function stopTools(){if(activeDraw)activeDraw.disable();locating=false;map.getContainer().style.cursor='';}
+function startDraw(type){stopTools();activeDraw=new L.Draw[type](map,type==='Polygon'?{allowIntersection:false,showArea:true}:{});activeDraw.enable();}
+document.getElementById('lineBtn').onclick=()=>startDraw('Polyline');
+document.getElementById('areaBtn').onclick=()=>startDraw('Polygon');
+document.getElementById('clearBtn').onclick=()=>{stopTools();drawnItems.clearLayers();};
+document.getElementById('locBtn').onclick=()=>{stopTools();locating=true;map.getContainer().style.cursor='crosshair';};
+map.on('click',e=>{if(!locating)return;stopTools();const [x,y]=proj4('EPSG:4326','EPSG:28191',[e.latlng.lng,e.latlng.lat]);if(xyMarker)map.removeLayer(xyMarker);xyMarker=L.marker(e.latlng).addTo(map).bindPopup('Easting: '+x.toFixed(2)+' m<br>Northing: '+y.toFixed(2)+' m').openPopup();});
+document.getElementById('csvBtn').onclick=()=>{if(landStats.length)downloadStats();else alert('لا توجد بيانات مساحات متاحة');};
+document.getElementById('fullBtn').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.getElementById('mapShell').requestFullscreen();}catch(e){alert('ملء الشاشة غير متاح داخل هذه الصفحة. افتح رابط الخريطة المباشر.');}};
+document.addEventListener('fullscreenchange',()=>setTimeout(()=>map.invalidateSize(),100));
+new ResizeObserver(()=>map.invalidateSize()).observe(document.getElementById('map'));
+window.addEventListener('beforeprint',()=>map.invalidateSize());window.addEventListener('afterprint',()=>map.invalidateSize());
 loadLayers();
 
 </script>
